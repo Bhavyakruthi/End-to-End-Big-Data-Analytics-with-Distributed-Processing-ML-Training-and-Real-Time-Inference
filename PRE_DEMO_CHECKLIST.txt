@@ -1,0 +1,82 @@
+================================================================================
+QUICK START - Run This 15 Minutes Before Demo
+================================================================================
+
+Follow these steps EXACTLY in order:
+
+STEP 1: RESET SYSTEM (2-3 minutes)
+-----------------------------------
+cd "d:\COLLEGE FILES\ALL SUBJECTS\SEMESTER 6\Big Data Analytics\Project"
+.\reset-all.bat
+
+When prompted, type: YES
+
+Wait for completion message.
+
+
+STEP 2: VERIFY CLEAN STATE (1 minute)
+--------------------------------------
+docker ps
+# Should show 9 containers with status "Up"
+
+docker exec namenode hdfs dfs -ls /user/bda_project/
+# Should show empty directories (data, models, reports, etc.)
+
+dir *.csv
+# Should show "File Not Found"
+
+
+STEP 3: START API SERVER (Terminal 2)
+--------------------------------------
+cd api
+uvicorn main:app --host 0.0.0.0 --port 8000
+
+KEEP THIS TERMINAL RUNNING
+
+
+STEP 4: START UI (Terminal 3 - Optional)
+-----------------------------------------
+cd ui
+streamlit run app.py
+
+KEEP THIS TERMINAL RUNNING
+
+
+STEP 5: OPEN BROWSER TABS
+--------------------------
+Open these URLs in your browser:
+
+- HDFS:    http://localhost:9870
+- MLflow:  http://localhost:5000
+- API:     http://localhost:8000/docs
+
+
+STEP 6: FINAL CHECKS
+--------------------
+[ ] All 9 containers running (docker ps)
+[ ] HDFS shows empty directories
+[ ] No local CSV files exist
+[ ] API responding at http://localhost:8000/docs
+[ ] MLflow accessible at http://localhost:5000
+[ ] HDFS UI accessible at http://localhost:9870
+[ ] Demo script (PROFESSOR_DEMO_SCRIPT.txt) is open
+
+
+YOU'RE READY! Follow PROFESSOR_DEMO_SCRIPT.txt for the demo.
+
+
+================================================================================
+IF ANYTHING FAILS
+================================================================================
+
+Quick HDFS-only reset:
+  .\reset-hdfs-only.bat
+
+Complete manual reset:
+  docker-compose down
+  docker-compose up -d
+  timeout /t 90
+  .\scripts\init-hdfs.bat
+
+
+================================================================================

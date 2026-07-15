@@ -1,0 +1,56 @@
+# Python
+venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+env/
+pip-log.txt
+pip-delete-this-directory.txt
+.tox/
+.coverage
+.cache
+nosetests.xml
+coverage.xml
+*.cover
+.hypothesis/
+.pytest_cache/
+
+# Big Data / Infra Data (Large local volumes)
+data/namenode/
+data/datanode/
+data/spark-warehouse/
+airflow/logs/
+airflow/airflow.db
+mlflow/mlflow.db
+mlflow/mlruns/
+
+# Environment / Credentials
+.env
+hadoop.env
+
+# Scala / SBT
+spark/preprocessing/target/
+spark/preprocessing/project/project/
+spark/preprocessing/project/target/
+.bsp/
+.metals/
+.sbtserver/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Project specific
+logs/
+*.log
+test_output.txt
+PROJECT_EXECUTION_OUTPUT.txt

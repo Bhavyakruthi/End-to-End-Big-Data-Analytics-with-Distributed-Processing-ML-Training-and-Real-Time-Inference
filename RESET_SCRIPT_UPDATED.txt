@@ -1,0 +1,165 @@
+================================================================================
+RESET-ALL.BAT UPDATED - NEW KAGGLE INSTALLATION PHASE ADDED
+================================================================================
+
+CHANGES MADE:
+=============
+
+1. NEW PHASE 2.5: Installing Required Python Packages
+   - Automatically installs kaggle module in Spark container
+   - Runs after services start (Phase 2)
+   - Verifies installation success
+   - Duration: ~30 seconds
+
+2. UPDATED Final Success Message
+   - Added: "✓ Kaggle module installed in Spark container"
+   - Confirms installation in checklist
+
+
+================================================================================
+WHAT THIS MEANS
+================================================================================
+
+BEFORE (Manual):
+----------------
+1. Run reset-all.bat
+2. Wait for completion
+3. MANUALLY run: docker exec spark-master pip install kaggle
+4. Start demo
+
+AFTER (Automatic):
+------------------
+1. Run reset-all.bat
+2. Wait for completion
+3. Start demo immediately
+   (Kaggle already installed!)
+
+
+================================================================================
+SCRIPT PHASES (Updated Order)
+================================================================================
+
+Phase 1: Stopping all services
+Phase 2: Restarting infrastructure
+Phase 2.5: Installing required Python packages ⭐ NEW!
+Phase 3: Cleaning HDFS data
+Phase 4: Cleaning Kafka topics
+Phase 5: Cleaning MLflow data
+Phase 6: Cleaning Airflow data (optional)
+Phase 7: Final verification
+
+
+================================================================================
+PHASE 2.5 DETAILS
+================================================================================
+
+What it does:
+-------------
+1. Installs kaggle package in spark-master container
+2. Uses --quiet flag to minimize output
+3. Verifies installation with pip list
+4. Reports success/failure
+
+Output you'll see:
+------------------
+================================================================================
+PHASE 2.5: INSTALLING REQUIRED PYTHON PACKAGES
+================================================================================
+
+IMPORTANT: Installing Kaggle module for direct HDFS ingestion
+
+[1/2] Installing kaggle package in Spark container...
+     Done
+
+[2/2] Verifying installation...
+kaggle             1.6.12
+     Kaggle module installed successfully
+     Done
+
+
+================================================================================
+VERIFICATION
+================================================================================
+
+After running reset-all.bat, verify:
+
+1. Check Kaggle is installed:
+   docker exec spark-master pip list | findstr kaggle
+   
+   Expected: kaggle  1.x.x
+
+2. Check credentials in container:
+   docker exec spark-master printenv | findstr KAGGLE
+   
+   Expected:
+   KAGGLE_USERNAME=ms0306
+   KAGGLE_KEY=06f5b01970c69c29e6395ad730e1665435
+
+
+================================================================================
+BENEFITS
+================================================================================
+
+✅ One-Step Reset: No manual package installation needed
+✅ Demo-Ready: Immediately ready for ingestion commands
+✅ Fool-Proof: Can't forget to install Kaggle
+✅ Time-Saving: Automated vs manual step
+✅ Consistent: Same setup every time
+
+
+================================================================================
+IMPORTANT NOTE
+================================================================================
+
+This installation happens EVERY TIME you run reset-all.bat.
+
+Why?
+- Container state is reset with docker-compose down/up
+- pip packages installed during run are not persisted
+- Reinstallation ensures clean, working state
+
+For permanent solution:
+- Build custom Docker image with kaggle pre-installed
+- Or use docker-compose entrypoint script
+- Current approach is suitable for demos
+
+
+================================================================================
+TESTING
+================================================================================
+
+Test the updated script:
+
+1. Run: .\reset-all.bat
+2. Type: YES (when prompted)  
+3. Wait for completion (~3-4 minutes)
+4. Verify Kaggle installed:
+   docker exec spark-master pip list | findstr kaggle
+5. Test ingestion:
+   curl.exe -X POST "http://localhost:8000/ui/dataset/kaggle" \
+     -H "Content-Type: application/json" \
+     -d '{\"dataset_url\": \"yasserh/titanic-dataset\"}'
+
+
+================================================================================
+SUCCESS CRITERIA
+================================================================================
+
+After reset-all.bat completes, you should see:
+
+✓ HDFS directories recreated (empty)
+✓ Kafka topics deleted (will auto-recreate)
+✓ MLflow experiments cleared
+✓ Airflow logs cleared
+✓ All services running
+✓ Kaggle module installed in Spark container ⭐ NEW!
+
+
+================================================================================
+SUMMARY
+================================================================================
+
+The reset-all.bat script now fully prepares your system for the new
+direct Kaggle → HDFS ingestion approach. No manual steps required!
+
+Ready to demo immediately after reset completes.

@@ -1,0 +1,11 @@
+fastapi
+uvicorn
+python-multipart
+kafka-python
+pydantic
+kaggle
+pyspark
+mlflow
+requests
+hdfs
+python-dotenv

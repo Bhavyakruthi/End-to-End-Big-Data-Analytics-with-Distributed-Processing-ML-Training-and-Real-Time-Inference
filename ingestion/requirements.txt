@@ -1,0 +1,5 @@
+# Ingestion Module Requirements
+# For Kaggle dataset download and Kafka streaming
+
+kaggle
+kafka-python

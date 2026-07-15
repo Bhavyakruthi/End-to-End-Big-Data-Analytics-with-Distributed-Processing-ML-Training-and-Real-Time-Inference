@@ -1,0 +1,269 @@
+================================================================================
+UPDATED ARCHITECTURE - SIMPLIFIED APPROACH
+================================================================================
+
+NEW DATA FLOW (Simplified):
+----------------------------
+
+Kaggle API
+    ↓ (downloads inside Docker container)
+Docker Container Temp Storage (ephemeral)
+    ↓ (Spark reads CSV)
+HDFS (/user/bda_project/data/raw/csv/) ← PERMANENT STORAGE
+    ↓ (Scala preprocessing)
+HDFS (/user/bda_project/data/preprocessed/)
+    ↓ (Validation, Training)
+Best Model in HDFS
+
+
+KEY IMPROVEMENTS:
+-----------------
+
+✅ ZERO local machine storage (download in Docker)
+✅ Simpler architecture (no Kafka for raw data)
+✅ Direct Kaggle → HDFS (one step)
+✅ Kafka still used for real-time predictions
+✅ Cleaner professor demonstration
+
+
+================================================================================
+NEW DEMO COMMAND - PHASE 2
+================================================================================
+
+STEP 1: Ingest from Kaggle Directly to HDFS
+--------------------------------------------
+
+Command (in Terminal 4):
+------------------------
+
+docker exec spark-master spark-submit \
+  /opt/spark/app/spark/ingestion/kaggle_to_hdfs_direct.py \
+  yasserh/titanic-dataset
+
+
+Alternative datasets:
+---------------------
+- yasserh/titanic-dataset
+- uciml/breast-cancer-wisconsin-data  
+- arshid/iris-flower-dataset
+
+
+Expected Output:
+----------------
+
+================================================================================
+KAGGLE → HDFS DIRECT INGESTION
+================================================================================
+
+📡 Connecting to Kaggle API...
+✓ Kaggle API authenticated
+
+📥 Downloading dataset: yasserh/titanic-dataset
+⚠️  Download location: INSIDE DOCKER CONTAINER (not local machine)
+⚠️  Final storage: HDFS ONLY
+
+📁 Container temp directory: /tmp/kaggle_xyz123
+
+🔄 Downloading to Docker container...
+✓ Download complete
+
+📄 Files in container temp:
+   - Titanic-Dataset.csv (0.05 MB)
+
+📊 CSV files to process: ['Titanic-Dataset.csv']
+
+================================================================================
+Processing: Titanic-Dataset.csv
+================================================================================
+
+📖 Reading CSV with Spark...
+✓ Loaded 891 rows
+
+📋 Schema:
+root
+ |-- PassengerId: integer
+ |-- Survived: integer
+ |-- Pclass: integer
+ |-- Name: string
+ |-- Sex: string
+ |-- Age: double
+ |-- SibSp: integer
+ |-- Parch: integer
+ |-- Ticket: string
+ |-- Fare: double
+ |-- Cabin: string
+ |-- Embarked: string
+
+💾 Writing to HDFS: hdfs://namenode:9000/user/bda_project/data/raw/csv/Titanic-Dataset
+✓ Written to HDFS successfully
+
+================================================================================
+VERIFICATION
+================================================================================
+
+📂 Checking HDFS contents...
+Found 2 items
+drwxr-xr-x   - root supergroup          0 /user/bda_project/data/raw/csv/Titanic-Dataset
+
+🗑️  Cleaning up container temp directory...
+✓ Deleted: /tmp/kaggle_xyz123
+
+================================================================================
+✅ INGESTION COMPLETE
+================================================================================
+
+Summary:
+  Dataset: yasserh/titanic-dataset
+  Total rows ingested: 891
+  Files processed: 1
+  HDFS location: hdfs://namenode:9000/user/bda_project/data/raw/csv/
+
+  ✓ Local machine: CLEAN (no files)
+  ✓ Docker container: CLEAN (temp deleted)
+  ✓ HDFS: Data stored permanently
+
+================================================================================
+
+
+STEP 2: Verify Local Machine is Clean
+--------------------------------------
+
+Command:
+--------
+dir *.csv
+
+Expected Output:
+----------------
+File Not Found
+
+
+STEP 3: Verify Data in HDFS
+----------------------------
+
+Command:
+--------
+docker exec namenode hdfs dfs -ls -h /user/bda_project/data/raw/csv/
+
+Expected Output:
+----------------
+Found 1 items
+drwxr-xr-x   - root supergroup          0 /user/bda_project/data/raw/csv/Titanic-Dataset
+
+
+Command to see files:
+---------------------
+docker exec namenode hdfs dfs -ls -h /user/bda_project/data/raw/csv/Titanic-Dataset/
+
+Expected Output:
+----------------
+Found 2 items
+drwxr-xr-x   - root supergroup          0 /user/bda_project/data/raw/csv/Titanic-Dataset/_SUCCESS
+-rw-r--r--   3 root supergroup      45.6 K /user/bda_project/data/raw/csv/Titanic-Dataset/part-00000-xxx.parquet
+
+
+================================================================================
+PROFESSOR EXPLANATION (What to Say)
+================================================================================
+
+"Professor, let me demonstrate our data ingestion pipeline:
+
+1. **Zero Local Storage**: 
+   We run the ingestion inside a Docker container using Spark. The Kaggle dataset 
+   is downloaded to the container's ephemeral storage - not our local machine.
+
+2. **Direct to HDFS**: 
+   Spark reads the CSV directly and writes to HDFS in Parquet format. The 
+   container's temporary files are immediately deleted.
+
+3. **Clean Architecture**: 
+   Let me verify - [run 'dir *.csv'] - as you can see, no files on local machine.
+   All data is in HDFS, our distributed storage layer.
+
+4. **Why This Approach**: 
+   - Container storage is ephemeral (deleted on container restart)
+   - Local machine stays 100% clean
+   - HDFS is the single source of truth
+   - Demonstrates containerization + distributed storage"
+
+
+================================================================================
+ADVANTAGES OVER KAFKA APPROACH
+================================================================================
+
+OLD: Kaggle → Kafka → Spark Streaming → HDFS
+NEW: Kaggle → Docker Container → Spark Batch → HDFS
+
+Benefits:
+---------
+✅ Simpler architecture (fewer moving parts)
+✅ No Kafka topic management for raw data
+✅ Direct CSV → Parquet conversion
+✅ Easier to explain to professor
+✅ Still demonstrates Docker + Spark + HDFS
+✅ Kafka still used for real-time predictions (where it makes sense)
+
+
+================================================================================
+WHEN TO USE KAFKA VS DIRECT HDFS
+================================================================================
+
+Use KAFKA for:
+--------------
+- Real-time streaming predictions ✓
+- Multiple consumers need same data
+- Need message replay capability
+- Event-driven architecture
+
+Use DIRECT HDFS for:
+--------------------
+- Batch data ingestion ✓ (like Kaggle datasets)
+- One-time dataset loads
+- Large file uploads
+- Simpler pipeline
+
+
+Our Project Uses BOTH:
+-----------------------
+- Raw Data Ingestion: Kaggle → HDFS (batch, simple)
+- Real-Time Predictions: API → Kafka → Spark Streaming → Predictions (streaming)
+
+
+================================================================================
+UPDATED DEMO FLOW
+================================================================================
+
+Phase 2 (NEW):
+--------------
+1. Run Kaggle → HDFS direct ingestion
+2. Verify local machine is clean
+3. Show data in HDFS Web UI
+
+Phase 3: Scala Preprocessing (UNCHANGED)
+Phase 4: Validation (UNCHANGED)
+Phase 5: Training (UNCHANGED)
+Phase 6: Real-Time Predictions (Still uses Kafka!)
+
+
+================================================================================
+TECHNICAL DETAILS FOR VIVA
+================================================================================
+
+Q: Where does the download happen?
+A: Inside the Spark Docker container at /tmp/kaggle_[random]
+
+Q: Why is this better than local download?
+A: Container storage is ephemeral - it's deleted when container restarts. 
+   Our local machine never touches the data. HDFS is the only persistent storage.
+
+Q: Don't you still use Kafka?
+A: Yes! For real-time predictions. We use Kafka where it makes sense (streaming 
+   use cases) and direct HDFS for batch ingestion. Right tool for right job.
+
+Q: How is this different from just downloading locally?
+A: Downloads happen in isolated container environment, not your project directory.
+   Container temp files auto-expire. HDFS replication provides fault tolerance.
+
+
+================================================================================
+End of Updated Architecture Guide
+================================================================================

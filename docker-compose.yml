@@ -1,0 +1,169 @@
+version: '3'
+services:
+  # ----------------------------
+  # KAFKA & ZOOKEEPER
+  # ----------------------------
+  zookeeper:
+    image: 'confluentinc/cp-zookeeper:7.4.0'
+    container_name: zookeeper
+    ports:
+      - '2181:2181'
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    networks:
+      - bda-net
+
+  kafka:
+    image: 'confluentinc/cp-kafka:7.4.0'
+    container_name: kafka
+    ports:
+      - '9092:9092'
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: 'zookeeper:2181'
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_INTERNAL:PLAINTEXT
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092,PLAINTEXT_INTERNAL://kafka:29092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+    depends_on:
+      - zookeeper
+    networks:
+      - bda-net
+
+  # ----------------------------
+  # HDFS
+  # ----------------------------
+  namenode:
+    image: bde2020/hadoop-namenode:2.0.0-hadoop3.2.1-java8
+    container_name: namenode
+    restart: always
+    ports:
+      - 9870:9870
+      - 9000:9000
+    volumes:
+      - ./data/namenode:/hadoop/dfs/name
+    environment:
+      - CLUSTER_NAME=test
+    env_file:
+      - ./hadoop.env
+    networks:
+      - bda-net
+
+  datanode:
+    image: bde2020/hadoop-datanode:2.0.0-hadoop3.2.1-java8
+    container_name: datanode
+    restart: always
+    volumes:
+      - ./data/datanode:/hadoop/dfs/data
+    environment:
+      - SERVICE_PRECONDITION=namenode:9870
+      - HDFS_CONF_dfs_replication=1
+    env_file:
+      - ./hadoop.env
+    depends_on:
+      - namenode
+    networks:
+      - bda-net
+
+  # ----------------------------
+  # SPARK
+  # ----------------------------
+  spark-master:
+    image: apache/spark:3.4.0
+    container_name: spark-master
+    entrypoint: [ "/bin/bash", "-c" ]
+    command:
+      - |
+        /opt/spark/bin/spark-class org.apache.spark.deploy.master.Master \
+          --host spark-master --port 7077 --webui-port 8080
+    environment:
+      - SPARK_NO_DAEMONIZE=true
+      - KAGGLE_USERNAME=ms0306
+      - KAGGLE_KEY=06f5b01970c69c29e6395ad730e1665435
+    volumes:
+      - ./spark:/opt/spark/app/spark
+    ports:
+      - '8080:8080'
+      - '7077:7077'
+    networks:
+      - bda-net
+
+  spark-worker:
+    image: apache/spark:3.4.0
+    container_name: spark-worker
+    entrypoint: [ "/bin/bash", "-c" ]
+    command:
+      - |
+        /opt/spark/bin/spark-class org.apache.spark.deploy.worker.Worker \
+          spark://spark-master:7077 --memory 2G --cores 2
+    environment:
+      - SPARK_NO_DAEMONIZE=true
+    depends_on:
+      - spark-master
+    networks:
+      - bda-net
+
+  # ----------------------------
+  # AIRFLOW
+  # ----------------------------
+  airflow-webserver:
+    image: apache/airflow:2.7.1
+    container_name: airflow-webserver
+    entrypoint: [ "/bin/bash", "-c" ]
+    command:
+      - |
+        airflow db init &&
+        airflow users create --username admin --password admin --firstname Admin --lastname User --role Admin --email admin@example.com || true &&
+        airflow webserver
+    environment:
+      - AIRFLOW__CORE__EXECUTOR=SequentialExecutor
+      - AIRFLOW__CORE__SQL_ALCHEMY_CONN=sqlite:////opt/airflow/airflow.db
+      - AIRFLOW__CORE__LOAD_EXAMPLES=False
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags
+      - ./airflow/logs:/opt/airflow/logs
+      - ./airflow:/opt/airflow
+    ports:
+      - '8081:8080'
+    networks:
+      - bda-net
+
+  airflow-scheduler:
+    image: apache/airflow:2.7.1
+    container_name: airflow-scheduler
+    command: scheduler
+    environment:
+      - AIRFLOW__CORE__EXECUTOR=SequentialExecutor
+      - AIRFLOW__CORE__SQL_ALCHEMY_CONN=sqlite:////opt/airflow/airflow.db
+      - AIRFLOW__CORE__LOAD_EXAMPLES=False
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags
+      - ./airflow/logs:/opt/airflow/logs
+      - ./airflow:/opt/airflow
+    depends_on:
+      - airflow-webserver
+    networks:
+      - bda-net
+
+  # ----------------------------
+  # MLFLOW
+  # ----------------------------
+  mlflow-server:
+    image: python:3.9-slim
+    container_name: mlflow-server
+    ports:
+      - "5000:5000"
+    command: >
+      bash -c "pip install mlflow boto3 &&  mlflow server --backend-store-uri sqlite:///mlflow/mlflow.db --default-artifact-root hdfs://namenode:9000/user/bda_project/mlflow/artifacts --host 0.0.0.0 --port 5000"
+    volumes:
+      - ./mlflow:/mlflow
+    depends_on:
+      - namenode
+    networks:
+      - bda-net
+
+networks:
+  bda-net:
+    driver: bridge

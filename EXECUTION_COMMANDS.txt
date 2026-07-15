@@ -1,0 +1,349 @@
+================================================================================
+BIG DATA ANALYTICS PLATFORM - EXECUTION COMMANDS REFERENCE
+================================================================================
+
+This document contains only the essential commands needed to run the entire
+pipeline from start to finish. Use this for quick execution during demos.
+
+================================================================================
+
+
+PREREQUISITES
+================================================================================
+
+1. Docker Desktop must be running
+2. Kaggle API credentials in .env file
+3. sbt (Scala Build Tool) installed
+4. Python 3.9+ with required packages
+
+
+TERMINAL SETUP (4 Terminals Required)
+================================================================================
+
+Terminal 1: Infrastructure (Docker & HDFS)
+Terminal 2: API Backend
+Terminal 3: UI Frontend (Optional for demo)
+Terminal 4: Pipeline Execution
+
+
+================================================================================
+TERMINAL 1: INFRASTRUCTURE SETUP
+================================================================================
+
+# Navigate to project directory
+cd "d:\COLLEGE FILES\ALL SUBJECTS\SEMESTER 6\Big Data Analytics\Project"
+
+# Start all Docker services (9 containers)
+docker-compose up -d
+
+# Wait for services to initialize (90 seconds)
+timeout /t 90
+
+# Initialize HDFS directory structure
+.\scripts\init-hdfs.bat
+
+# Verify all containers are running
+docker ps
+
+
+================================================================================
+TERMINAL 2: API BACKEND
+================================================================================
+
+# Navigate to project directory
+cd "d:\COLLEGE FILES\ALL SUBJECTS\SEMESTER 6\Big Data Analytics\Project"
+
+# Activate virtual environment
+.\venv\Scripts\Activate.ps1
+
+# Go to API directory
+cd api
+
+# Start FastAPI server (keep running)
+uvicorn main:app --host 0.0.0.0 --port 8000
+
+
+================================================================================
+TERMINAL 3: UI FRONTEND (Optional)
+================================================================================
+
+# Navigate to project directory
+cd "d:\COLLEGE FILES\ALL SUBJECTS\SEMESTER 6\Big Data Analytics\Project"
+
+# Activate virtual environment
+.\venv\Scripts\Activate.ps1
+
+# Go to UI directory
+cd ui
+
+# Start Streamlit app (keep running)
+streamlit run app.py
+
+
+================================================================================
+TERMINAL 4: PIPELINE EXECUTION (Execute in sequence)
+================================================================================
+
+# Navigate to project directory
+cd "d:\COLLEGE FILES\ALL SUBJECTS\SEMESTER 6\Big Data Analytics\Project"
+
+
+STEP 1: DATA INGESTION (Kaggle → Kafka)
+----------------------------------------
+
+curl -X POST "http://localhost:8000/ui/dataset/kaggle" `
+  -H "Content-Type: application/json" `
+  -d '{\"dataset_url\": \"https://www.kaggle.com/datasets/yasserh/titanic-dataset\"}'
+
+Expected: {"success": true, "total_rows": 891, "kafka_topic": "csv_raw_topic"}
+
+
+STEP 2: STREAM TO HDFS (Kafka → HDFS)
+--------------------------------------
+
+docker exec spark-master spark-submit `
+  --packages org.apache.spark:spark-sql-kafka-0-10_2.12:3.4.0 `
+  /opt/spark/app/spark/ingestion/ingest_to_hdfs.py
+
+# Let it run for 30 seconds to consume Kafka data
+# Then press Ctrl+C to stop
+
+Verify data in HDFS:
+docker exec namenode hdfs dfs -ls /user/bda_project/data/raw/csv/
+
+
+STEP 3: PREPROCESSING (Scala Spark)
+------------------------------------
+
+docker exec spark-master spark-submit `
+  --class Preprocessor `
+  /opt/spark/app/spark/preprocessing/target/scala-2.12/bdapreprocessing_2.12-1.0.jar
+
+Expected: "✅ PREPROCESSING COMPLETE"
+
+Verify preprocessed data:
+docker exec namenode hdfs dfs -ls /user/bda_project/data/preprocessed/
+
+
+STEP 4: DATA VALIDATION (Spark SQL)
+------------------------------------
+
+docker exec spark-master spark-submit `
+  /opt/spark/app/spark/validation/validate_data.py
+
+Expected: "✅ VALIDATION PASSED - Data is ready for training"
+Exit code should be 0
+
+Verify validation report:
+docker exec namenode hdfs dfs -ls /user/bda_project/reports/validation/
+
+
+STEP 5: MODEL TRAINING (3 Models)
+----------------------------------
+
+docker exec spark-master spark-submit `
+  /opt/spark/app/spark/training/train_model.py
+
+Expected: 
+- 3 models trained (LogisticRegression, RandomForest, GradientBoostedTrees)
+- Best model selected and saved
+- "✅ MODEL TRAINING COMPLETE"
+
+Verify best model in HDFS:
+docker exec namenode hdfs dfs -ls /user/bda_project/models/best_model/
+
+
+STEP 6: REAL-TIME PREDICTION
+-----------------------------
+
+# Single prediction
+curl -X POST "http://localhost:8000/predict/json" `
+  -H "Content-Type: application/json" `
+  -d '{\"data\": {\"Pclass\": 3, \"Sex\": \"male\", \"Age\": 25, \"Fare\": 8.05}}'
+
+Expected: JSON response with prediction, confidence, and probabilities
+
+
+================================================================================
+VERIFICATION COMMANDS
+================================================================================
+
+# Check all HDFS data
+docker exec namenode hdfs dfs -ls -R /user/bda_project/
+
+# Check specific directories
+docker exec namenode hdfs dfs -ls /user/bda_project/data/raw/csv/
+docker exec namenode hdfs dfs -ls /user/bda_project/data/preprocessed/
+docker exec namenode hdfs dfs -ls /user/bda_project/models/best_model/
+docker exec namenode hdfs dfs -ls /user/bda_project/reports/validation/
+docker exec namenode hdfs dfs -ls /user/bda_project/reports/model_comparison/
+
+# View file contents (example)
+docker exec namenode hdfs dfs -cat /user/bda_project/reports/validation/latest/part-00000*
+
+
+================================================================================
+ACCESS POINTS (Open in Browser)
+================================================================================
+
+Streamlit UI:       http://localhost:8501
+API Documentation:  http://localhost:8000/docs
+HDFS Web UI:        http://localhost:9870
+Spark Master UI:    http://localhost:8080
+MLflow UI:          http://localhost:5000
+Airflow UI:         http://localhost:8081  (admin/admin)
+
+
+================================================================================
+DEMONSTRATION SEQUENCE (20 minutes)
+================================================================================
+
+1. [2 min] Show Architecture
+   - docker ps (9 containers)
+   - Open HDFS UI, MLflow UI
+
+2. [3 min] Data Ingestion
+   - Run STEP 1 (Kaggle ingestion)
+   - Show: No local files, data in Kafka
+
+3. [2 min] HDFS Streaming
+   - Run STEP 2 (Kafka → HDFS)
+   - Show: Data in HDFS Web UI
+
+4. [3 min] Scala Preprocessing
+   - Run STEP 3
+   - Emphasize: SCALA code (show source file)
+   - Show: Preprocessed data in HDFS
+
+5. [4 min] Validation & Quality Gates
+   - Run STEP 4
+   - Show: 6 SQL checks, all PASS
+   - Explain: Pipeline stops if FAIL (show exit code)
+
+6. [4 min] ML Training
+   - Run STEP 5
+   - Show: 3 models trained, comparison table
+   - Open MLflow UI: Show experiments
+   - Show: Best model in HDFS
+
+7. [2 min] Real-time Prediction
+   - Run STEP 6
+   - Show: Instant prediction response
+
+
+================================================================================
+TROUBLESHOOTING
+================================================================================
+
+Issue: Containers not starting
+Solution: 
+  docker-compose down
+  docker system prune -f
+  docker-compose up -d
+  timeout /t 90
+
+Issue: Kafka connection refused
+Solution: Wait longer (Kafka takes 60-90 seconds to start)
+
+Issue: HDFS directories not found
+Solution: 
+  .\scripts\init-hdfs.bat
+
+Issue: Scala JAR not found
+Solution: 
+  cd spark\preprocessing
+  sbt clean package
+  cd ..\..
+
+Issue: No data in HDFS after step 2
+Solution: Let streaming run longer (minimum 30 seconds)
+
+Issue: Validation fails
+Solution: 
+  - Check validation config: spark\validation\validation_config.json
+  - Adjust thresholds if needed
+  - Or use a cleaner dataset
+
+
+================================================================================
+CLEAN SLATE (Reset Everything)
+================================================================================
+
+# Stop all services
+docker-compose down
+
+# Restart services
+docker-compose up -d
+timeout /t 90
+
+# Wipe HDFS data (CAUTION: Deletes all data)
+docker exec namenode hdfs dfs -rm -r /user/bda_project/*
+
+# Reinitialize HDFS
+.\scripts\init-hdfs.bat
+
+# Now re-run pipeline from STEP 1
+
+
+================================================================================
+SAMPLE DATASETS FOR DEMO
+================================================================================
+
+Titanic (Binary Classification):
+https://www.kaggle.com/datasets/yasserh/titanic-dataset
+
+Breast Cancer (Binary Classification):
+https://www.kaggle.com/datasets/uciml/breast-cancer-wisconsin-data
+
+Iris (Multi-class Classification):
+https://www.kaggle.com/datasets/arshid/iris-flower-dataset
+
+Heart Disease (Binary Classification):
+https://www.kaggle.com/datasets/johnsmith88/heart-disease-dataset
+
+
+================================================================================
+PRE-DEMO CHECKLIST
+================================================================================
+
+[ ] Docker Desktop running
+[ ] All 9 containers up (docker ps)
+[ ] HDFS initialized (.\scripts\init-hdfs.bat ran successfully)
+[ ] Scala JAR compiled (spark\preprocessing\target\scala-2.12\*.jar exists)
+[ ] Kaggle credentials in .env file
+[ ] API server running (Terminal 2)
+[ ] UI running (Terminal 3) - Optional
+[ ] Browser tabs open: HDFS UI, MLflow UI
+[ ] This command reference document open
+
+
+================================================================================
+KEY POINTS FOR PROFESSOR
+================================================================================
+
+1. NO LOCAL STORAGE
+   - All data in HDFS only
+   - Demonstrate: No CSV files in project directory
+
+2. SCALA PREPROCESSING
+   - Show Scala source code
+   - Emphasize: Native Spark performance
+
+3. SPARK SQL VALIDATION
+   - 6 SQL-based checks
+   - Quality gates stop pipeline (exit code 1 on fail)
+
+4. AUTOMATED MODEL SELECTION
+   - 3 models trained and compared
+   - Best selected by F1 score
+   - MLflow tracks everything
+
+5. PRODUCTION-READY
+   - Distributed architecture
+   - Real-time predictions
+   - Complete data lineage in HDFS
+
+
+================================================================================
+End of Command Reference
+================================================================================

@@ -1,0 +1,408 @@
+================================================================================
+SYSTEM RESET GUIDE - Clean Slate for Demos
+================================================================================
+
+This guide explains how to reset your Big Data Analytics platform to a clean
+state before demonstrations or testing.
+
+================================================================================
+
+
+TWO RESET OPTIONS
+================================================================================
+
+1. COMPLETE RESET (reset-all.bat)
+   - Stops and restarts all Docker services
+   - Cleans HDFS completely
+   - Deletes Kafka topics
+   - Clears MLflow experiments
+   - Clears Airflow logs
+   - Duration: ~2-3 minutes
+   - Use: Before major demos, when system is misbehaving
+
+2. QUICK HDFS RESET (reset-hdfs-only.bat)
+   - Only cleans HDFS data
+   - Keeps services running
+   - Faster execution
+   - Duration: ~30 seconds
+   - Use: When re-running pipeline multiple times
+
+
+================================================================================
+OPTION 1: COMPLETE RESET
+================================================================================
+
+When to Use:
+------------
+- Before professor demonstration (get completely clean system)
+- After testing/development (clean up all test data)
+- System acting strange (fresh start)
+- Want to show infrastructure setup from scratch
+
+Command:
+--------
+.\reset-all.bat
+
+What It Does:
+-------------
+Phase 1: Stops all services
+  - Kills any running Spark jobs
+  - Stops all 9 Docker containers
+  - Waits for clean shutdown
+
+Phase 2: Restarts infrastructure
+  - Starts all Docker services
+  - Waits 90 seconds for initialization
+  - Verifies containers are running
+
+Phase 3: Cleans HDFS
+  - Deletes ALL data from /user/bda_project/
+  - Recreates empty directory structure
+  - Verifies directories exist
+
+Phase 4: Cleans Kafka
+  - Deletes all topics (csv_raw_topic, prediction topics)
+  - Topics will auto-recreate on first use
+
+Phase 5: Cleans MLflow
+  - Removes experiment database
+  - Removes run artifacts
+  - Restarts MLflow server
+
+Phase 6: Cleans Airflow
+  - Clears execution logs
+  - Resets DAG run history
+
+Phase 7: Verification
+  - Checks all containers running
+  - Verifies HDFS structure
+  - Lists Kafka topics
+  - Tests MLflow server
+  - Confirms no local CSV files
+
+
+After Complete Reset:
+---------------------
+Your system will be in FRESH state:
+  ✓ All services running
+  ✓ HDFS empty (directories created)
+  ✓ No Kafka messages
+  ✓ No MLflow experiments
+  ✓ Clean Airflow state
+
+Next Steps:
+-----------
+1. Start API server:
+   cd api
+   uvicorn main:app --host 0.0.0.0 --port 8000
+
+2. (Optional) Start UI:
+   cd ui
+   streamlit run app.py
+
+3. Run your pipeline from STEP 1 (Kaggle ingestion)
+
+
+================================================================================
+OPTION 2: QUICK HDFS RESET
+================================================================================
+
+When to Use:
+------------
+- Re-running pipeline multiple times in quick succession
+- Only want to clean data, not restart services
+- Testing preprocessing or training with different parameters
+- Services are running fine, just want fresh data
+
+Command:
+--------
+.\reset-hdfs-only.bat
+
+What It Does:
+-------------
+Step 1: Stops running Spark jobs
+Step 2: Deletes all HDFS data
+Step 3: Recreates HDFS directories
+Step 4: Verifies structure
+
+After Quick Reset:
+------------------
+HDFS is clean but:
+  - Kafka topics may still have old messages (usually OK)
+  - MLflow has previous experiment runs (good for comparison!)
+  - Services keep running (no downtime)
+
+Next Steps:
+-----------
+Immediately run your pipeline from ingestion step
+
+
+================================================================================
+MANUAL RESET COMMANDS (If Scripts Fail)
+================================================================================
+
+If the batch scripts don't work, run these commands manually:
+
+1. Stop Services
+----------------
+docker-compose down
+timeout /t 10
+docker-compose up -d
+timeout /t 90
+
+
+2. Clean HDFS
+-------------
+docker exec namenode hdfs dfs -rm -r /user/bda_project/*
+.\scripts\init-hdfs.bat
+
+
+3. Delete Kafka Topics (Optional)
+----------------------------------
+docker exec kafka kafka-topics --bootstrap-server localhost:9092 --delete --topic csv_raw_topic
+docker exec kafka kafka-topics --bootstrap-server localhost:9092 --delete --topic prediction_input_topic
+docker exec kafka kafka-topics --bootstrap-server localhost:9092 --delete --topic predictions_output_topic
+
+
+4. Clean MLflow (Optional)
+---------------------------
+docker exec mlflow-server rm -rf /mlflow/mlflow.db
+docker exec mlflow-server rm -rf /mlflow/mlruns
+docker-compose restart mlflow-server
+timeout /t 10
+
+
+5. Verify Clean State
+----------------------
+docker ps
+docker exec namenode hdfs dfs -ls /user/bda_project/
+docker exec kafka kafka-topics --bootstrap-server localhost:9092 --list
+
+
+================================================================================
+PRE-DEMO RESET CHECKLIST
+================================================================================
+
+Run this checklist 15 minutes before your professor demo:
+
+[ ] 1. Run complete reset: .\reset-all.bat
+[ ] 2. Wait for completion (~3 minutes)
+[ ] 3. Verify all containers running: docker ps
+[ ] 4. Open HDFS UI: http://localhost:9870 (should show empty directories)
+[ ] 5. Open MLflow UI: http://localhost:5000 (should show no experiments)
+[ ] 6. Start API server in separate terminal
+[ ] 7. (Optional) Start UI in another terminal
+[ ] 8. Verify no local CSV files exist: dir *.csv
+[ ] 9. Have demo script ready
+[ ] 10. Take a deep breath - you're ready!
+
+
+================================================================================
+WHAT GETS DELETED
+================================================================================
+
+HDFS Data:
+----------
+✗ /user/bda_project/data/raw/ - All raw ingested data
+✗ /user/bda_project/data/preprocessed/ - All preprocessed data  
+✗ /user/bda_project/data/quarantine/ - All quarantined bad data
+✗ /user/bda_project/models/best_model/ - Trained models
+✗ /user/bda_project/models/preprocessing_pipeline/ - Pipeline models
+✗ /user/bda_project/reports/validation/ - Validation reports
+✗ /user/bda_project/reports/model_comparison/ - Model comparison reports
+✗ /user/bda_project/mlflow/artifacts/ - MLflow artifacts in HDFS
+
+Kafka:
+------
+✗ All messages in csv_raw_topic
+✗ All messages in prediction_input_topic
+✗ All messages in predictions_output_topic
+
+MLflow:
+-------
+✗ All experiment runs
+✗ All logged metrics and parameters
+✗ All model artifacts
+
+Airflow:
+--------
+✗ DAG execution logs
+✗ Task run history
+
+
+WHAT STAYS
+----------
+✓ Docker images (no need to re-download)
+✓ Scala JAR (spark/preprocessing/target/)
+✓ Python code (all .py files)
+✓ Configuration files (.env, docker-compose.yml, etc.)
+✓ Documentation (README, guides, etc.)
+✓ Virtual environment (venv/)
+
+
+================================================================================
+TROUBLESHOOTING RESET ISSUES
+================================================================================
+
+Issue: "Access denied" errors
+------------------------------
+Solution: Run PowerShell/Command Prompt as Administrator
+
+
+Issue: Script hangs during HDFS cleanup
+----------------------------------------
+Solution: 
+1. Press Ctrl+C to stop script
+2. Manually run: docker exec namenode hdfs dfs -rm -r /user/bda_project/*
+3. Continue with: .\scripts\init-hdfs.bat
+
+
+Issue: Docker containers won't start
+-------------------------------------
+Solution:
+1. Run: docker-compose down
+2. Run: docker system prune -f (WARNING: Removes all unused containers/images)
+3. Run: docker-compose up -d
+4. Wait 90 seconds
+
+
+Issue: MLflow server not responding after reset
+------------------------------------------------
+Solution:
+docker-compose restart mlflow-server
+timeout /t 15
+Check: http://localhost:5000
+
+
+Issue: Kafka topics still showing messages after delete
+--------------------------------------------------------
+Solution:
+This is normal - Kafka topics are deleted asynchronously
+Topics will be fully cleaned on next Kafka restart
+Or wait 2-3 minutes and check again
+
+
+Issue: "Could not find init-hdfs.bat"
+--------------------------------------
+Solution:
+Make sure you're running reset script from project root directory
+cd "d:\COLLEGE FILES\ALL SUBJECTS\SEMESTER 6\Big Data Analytics\Project"
+Then run: .\reset-all.bat
+
+
+================================================================================
+ADVANCED: SELECTIVE CLEANUP
+================================================================================
+
+If you want to clean only specific parts:
+
+Clean only raw data:
+--------------------
+docker exec namenode hdfs dfs -rm -r /user/bda_project/data/raw/*
+
+Clean only models:
+------------------
+docker exec namenode hdfs dfs -rm -r /user/bda_project/models/*
+
+Clean only reports:
+-------------------
+docker exec namenode hdfs dfs -rm -r /user/bda_project/reports/*
+
+Clean only one Kafka topic:
+----------------------------
+docker exec kafka kafka-topics --bootstrap-server localhost:9092 --delete --topic csv_raw_topic
+
+Clean only MLflow:
+------------------
+docker exec mlflow-server rm -rf /mlflow/mlflow.db
+docker-compose restart mlflow-server
+
+
+================================================================================
+EMERGENCY FULL SYSTEM RESET (Nuclear Option)
+================================================================================
+
+If everything is completely broken:
+
+1. Stop everything:
+   docker-compose down
+
+2. Remove all containers and volumes:
+   docker-compose down -v
+
+3. Remove all Docker data (WARNING: Affects ALL Docker projects):
+   docker system prune -a --volumes -f
+
+4. Restart from scratch:
+   docker-compose up -d
+   timeout /t 90
+   .\scripts\init-hdfs.bat
+
+5. Rebuild Scala JAR:
+   cd spark\preprocessing
+   sbt clean package
+   cd ..\..
+
+This takes 10-15 minutes but gives you a completely fresh system.
+
+
+================================================================================
+QUICK REFERENCE
+================================================================================
+
+Before Demo:
+  .\reset-all.bat
+
+Between Pipeline Runs:
+  .\reset-hdfs-only.bat
+
+Verify Clean:
+  docker ps
+  docker exec namenode hdfs dfs -ls /user/bda_project/
+  dir *.csv
+
+Start Services:
+  Terminal 1: cd api && uvicorn main:app --host 0.0.0.0 --port 8000
+  Terminal 2 (optional): cd ui && streamlit run app.py
+
+Begin Demo:
+  Follow PROFESSOR_DEMO_SCRIPT.txt
+
+
+================================================================================
+TIMING ESTIMATES
+================================================================================
+
+Complete Reset (reset-all.bat):
+  - Phase 1 (Stop): 10 seconds
+  - Phase 2 (Restart): 95 seconds
+  - Phase 3 (HDFS): 10 seconds
+  - Phase 4 (Kafka): 10 seconds
+  - Phase 5 (MLflow): 10 seconds
+  - Phase 6 (Airflow): 5 seconds
+  - Phase 7 (Verify): 5 seconds
+  Total: ~2-3 minutes
+
+Quick HDFS Reset (reset-hdfs-only.bat):
+  - Stop jobs: 5 seconds
+  - Clean HDFS: 5 seconds
+  - Recreate dirs: 10 seconds
+  - Verify: 5 seconds
+  Total: ~30 seconds
+
+
+================================================================================
+BEST PRACTICES
+================================================================================
+
+1. Always reset before professor demo (use complete reset)
+2. Between test runs, use quick HDFS reset
+3. Keep MLflow history during development (use quick reset)
+4. Verify clean state before starting pipeline
+5. Don't delete venv/ or .env file during resets
+6. Take screenshots of successful runs before resetting
+
+
+================================================================================
+End of Reset Guide
+================================================================================

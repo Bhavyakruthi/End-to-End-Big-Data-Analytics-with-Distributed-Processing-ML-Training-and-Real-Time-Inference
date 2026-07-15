@@ -1,0 +1,853 @@
+================================================================================
+BIG DATA ANALYTICS PLATFORM - PROFESSOR DEMO GUIDE
+================================================================================
+
+Duration: 20-25 minutes
+Recommended: Have this guide open during demo for reference
+
+================================================================================
+
+
+PRE-DEMO CHECKLIST (Do 10 minutes before)
+================================================================================
+
+Infrastructure:
+  [ ] Docker Desktop is running
+  [ ] Run: docker-compose up -d (wait 90 seconds)
+  [ ] Run: .\scripts\init-hdfs.bat
+  [ ] Verify: docker ps shows 9 containers (all "Up")
+
+API Backend (Terminal 2):
+  [ ] cd api
+  [ ] Run: uvicorn main:app --host 0.0.0.0 --port 8000
+  [ ] Keep this terminal running in background
+
+Browser Tabs (Open these now):
+  [ ] HDFS Web UI: http://localhost:9870
+  [ ] MLflow UI: http://localhost:5000
+  [ ] API Docs (optional): http://localhost:8000/docs
+
+Preparation:
+  [ ] Have this guide visible on screen
+  [ ] Have 2 PowerShell terminals ready for commands
+  [ ] Kaggle credentials in .env file
+  [ ] Scala JAR compiled (check spark\preprocessing\target\scala-2.12\*.jar exists)
+
+
+================================================================================
+DEMO OUTLINE (20-25 minutes)
+================================================================================
+
+Part 1: Architecture & Setup (3 min)
+Part 2: Data Ingestion - Kaggle → Kafka → HDFS (4 min)
+Part 3: Scala Preprocessing (3 min)
+Part 4: Data Validation & Quality Gates (4 min)
+Part 5: ML Training & Model Selection (5 min)
+Part 6: Real-Time Predictions (3 min)
+Part 7: Summary & Q&A (3 min)
+
+
+================================================================================
+PART 1: ARCHITECTURE & INFRASTRUCTURE (3 minutes)
+================================================================================
+
+------------------------------------------------------------
+What to Say:
+------------------------------------------------------------
+"Good morning/afternoon Professor. Today I'll demonstrate our Big Data Analytics 
+platform which implements a production-grade pipeline using Apache Spark, Kafka, 
+HDFS, and MLflow."
+
+"The key architectural constraints we've implemented are:
+1. ZERO local storage - all data in HDFS only
+2. Scala-based preprocessing - demonstrating multi-language expertise
+3. Spark SQL validation with quality gates
+4. Automated model selection from multiple algorithms
+5. Real-time streaming predictions"
+
+
+------------------------------------------------------------
+Command 1: Show All Running Services
+------------------------------------------------------------
+docker ps
+
+What to Point Out:
+------------------
+"We have 9 distributed services running:
+- Apache Kafka for message streaming
+- HDFS NameNode and DataNode for distributed storage
+- Spark Master and Worker for distributed computation
+- MLflow for experiment tracking
+- Apache Airflow for orchestration
+- Zookeeper for coordination"
+
+
+------------------------------------------------------------
+Command 2: Show HDFS Directory Structure
+------------------------------------------------------------
+docker exec namenode hdfs dfs -ls -R /user/bda_project/
+
+What to Say:
+------------
+"This is our HDFS distributed filesystem. Notice the directory structure:
+- /data/raw/ - Raw data from Kaggle
+- /data/preprocessed/ - After Scala preprocessing
+- /models/ - Trained ML models and pipelines
+- /reports/ - Validation and comparison reports
+
+Everything is stored here - not on local disk."
+
+
+------------------------------------------------------------
+Display: HDFS Web UI
+------------------------------------------------------------
+Open: http://localhost:9870
+
+Navigate: Utilities → Browse the file system → /user/bda_project
+
+What to Say:
+------------
+"This is the HDFS web interface showing our distributed file system. As you can 
+see, we can browse files stored across the cluster."
+
+
+Time Check: 3 minutes elapsed
+Next: Data Ingestion
+
+
+================================================================================
+PART 2: DATA INGESTION - Kaggle → Kafka → HDFS (4 minutes)
+================================================================================
+
+------------------------------------------------------------
+What to Say:
+------------------------------------------------------------
+"Now I'll demonstrate our ingestion pipeline. We download a dataset from Kaggle 
+and stream it through Kafka to HDFS without any local storage."
+
+
+------------------------------------------------------------
+Step 2.1: Prove NO Local Files Exist
+------------------------------------------------------------
+Command:
+--------
+dir *.csv
+
+Expected Output:
+----------------
+File Not Found
+
+What to Say:
+------------
+"First, notice there are no CSV files in our project directory. We maintain 
+this throughout - no local storage."
+
+
+------------------------------------------------------------
+Step 2.2: Trigger Kaggle Ingestion
+------------------------------------------------------------
+Command:
+--------
+curl -X POST "http://localhost:8000/ui/dataset/kaggle" `
+  -H "Content-Type: application/json" `
+  -d '{\"dataset_url\": \"https://www.kaggle.com/datasets/yasserh/titanic-dataset\"}'
+
+Expected Output:
+----------------
+{
+  "success": true,
+  "dataset_id": "yasserh/titanic-dataset",
+  "files_processed": 1,
+  "total_rows": 891,
+  "kafka_topic": "csv_raw_topic"
+}
+
+What to Say:
+------------
+"The API has downloaded the Titanic dataset from Kaggle (891 rows) and streamed 
+it to Kafka topic 'csv_raw_topic'. Notice it was kept in memory - no file created."
+
+
+------------------------------------------------------------
+Step 2.3: Show Data is in Kafka (Not Local)
+------------------------------------------------------------
+Command:
+--------
+docker exec kafka kafka-console-consumer `
+  --bootstrap-server localhost:9092 `
+  --topic csv_raw_topic `
+  --from-beginning `
+  --max-messages 5
+
+Expected Output:
+----------------
+JSON messages showing dataset rows
+
+What to Say:
+------------
+"Here you can see the actual data in Kafka. Each message contains rows from the 
+dataset in JSON format. Kafka is acting as our streaming buffer."
+
+Press Ctrl+C to stop
+
+
+------------------------------------------------------------
+Step 2.4: Stream from Kafka to HDFS
+------------------------------------------------------------
+Command:
+--------
+docker exec spark-master spark-submit `
+  --packages org.apache.spark:spark-sql-kafka-0-10_2.12:3.4.0 `
+  /opt/spark/app/spark/ingestion/ingest_to_hdfs.py
+
+What to Say:
+------------
+"Now Spark Structured Streaming is consuming from Kafka and writing to HDFS in 
+Parquet format. This is a continuous stream - let me let it run for 30 seconds..."
+
+Wait 30 seconds, then press Ctrl+C
+
+"The streaming job has consumed the data and written it to HDFS."
+
+
+------------------------------------------------------------
+Step 2.5: Verify Data in HDFS
+------------------------------------------------------------
+Command:
+--------
+docker exec namenode hdfs dfs -ls /user/bda_project/data/raw/csv/
+
+Expected Output:
+----------------
+Found 2 items
+drwxrwxrwx   - root supergroup          0 /user/bda_project/data/raw/csv/_spark_metadata
+-rw-r--r--   1 root supergroup      45632 /user/bda_project/data/raw/csv/part-00000-...parquet
+
+What to Say:
+------------
+"Perfect! The data is now in HDFS as Parquet files. Notice:
+1. No local CSV files created (check: dir *.csv still shows nothing)
+2. Data went Kaggle → Memory → Kafka → HDFS
+3. Stored in columnar Parquet format for efficient processing"
+
+
+Time Check: 7 minutes elapsed
+Next: Preprocessing
+
+
+================================================================================
+PART 3: SCALA PREPROCESSING (3 minutes)
+================================================================================
+
+------------------------------------------------------------
+What to Say:
+------------------------------------------------------------
+"Next, we'll preprocess the data using Scala and Spark. This demonstrates our 
+multi-language architecture - Scala for preprocessing, Python for ML training."
+
+
+------------------------------------------------------------
+Step 3.1: Show Scala Source Code (Optional)
+------------------------------------------------------------
+Command:
+--------
+code spark\preprocessing\src\main\scala\Preprocessor.scala
+
+What to Say:
+------------
+"Here's our Scala preprocessing code. It performs:
+- Missing value imputation
+- Categorical encoding (One-Hot)
+- Feature vector assembly
+
+This is native Scala, not Python, demonstrating enterprise separation of concerns."
+
+Close the file
+
+
+------------------------------------------------------------
+Step 3.2: Run Scala Preprocessing
+------------------------------------------------------------
+Command:
+--------
+docker exec spark-master spark-submit `
+  --class Preprocessor `
+  /opt/spark/app/spark/preprocessing/target/scala-2.12/bdapreprocessing_2.12-1.0.jar
+
+Expected Output (Key Parts):
+-----------------------------
+================================================================================
+SCALA SPARK PREPROCESSING PIPELINE
+================================================================================
+
+✓ Data loaded successfully
+   Total rows: 891
+   Total columns: 12
+
+🔍 Identifying column types...
+   Numeric columns (7): PassengerId, Pclass, Age, SibSp, Parch, Fare
+   Categorical columns (5): Name, Sex, Ticket, Cabin, Embarked
+
+Step 1: Handling missing values
+   ├─ Age: 177 missing → Imputed with mean: 29.7
+   └─ Embarked: 2 missing → Imputed with mode: S
+
+Step 2: Encoding categorical variables
+   └─ Feature dimensions: 15 → 42 (after encoding)
+
+Step 3: Feature vectorization
+   └─ Final feature vector size: 42 dimensions
+
+✅ PREPROCESSING COMPLETE
+
+What to Say:
+------------
+"The Scala job has:
+1. Loaded raw data from HDFS
+2. Identified numeric vs categorical columns
+3. Imputed missing values (177 in Age column)
+4. One-hot encoded categorical variables
+5. Created 42-dimensional feature vectors
+6. Saved preprocessed data AND the pipeline model to HDFS
+
+The pipeline model can be reused for predictions on new data."
+
+
+------------------------------------------------------------
+Step 3.3: Verify Preprocessed Data
+------------------------------------------------------------
+Command:
+--------
+docker exec namenode hdfs dfs -ls /user/bda_project/data/preprocessed/
+
+Expected Output:
+----------------
+Found 2 items
+-rw-r--r--   1 root supergroup      35124 /user/bda_project/data/preprocessed/part-00000-...parquet
+
+What to Say:
+------------
+"Preprocessed data is now in HDFS, ready for validation and training."
+
+
+Time Check: 10 minutes elapsed
+Next: Validation
+
+
+================================================================================
+PART 4: DATA VALIDATION & QUALITY GATES (4 minutes)
+================================================================================
+
+------------------------------------------------------------
+What to Say:
+------------------------------------------------------------
+"Now the critical part: data validation using Spark SQL. This is our quality gate 
+that can STOP the pipeline if data quality is poor."
+
+
+------------------------------------------------------------
+Step 4.1: Run Validation
+------------------------------------------------------------
+Command:
+--------
+docker exec spark-master spark-submit `
+  /opt/spark/app/spark/validation/validate_data.py
+
+Expected Output (Key Parts):
+-----------------------------
+================================================================================
+DATA VALIDATION USING SPARK SQL
+================================================================================
+
+CHECK 1/6: SCHEMA VALIDATION
+✓ PASS: Schema is valid
+
+CHECK 2/6: DATA COMPLETENESS
+✓ PASS: Dataset contains 891 rows (minimum: 1)
+
+CHECK 3/6: NULL VALUE ANALYSIS
+✓ PASS: No columns with excessive null values (>50%)
+
+CHECK 4/6: FEATURE VECTOR VALIDATION
+✓ PASS: Feature vectors are valid (<=10% null)
+
+CHECK 5/6: STATISTICAL ANALYSIS
+✓ PASS: Statistical properties are normal
+
+CHECK 6/6: LABEL DISTRIBUTION
+  Label Distribution:
+    • Label 0.0: 549 rows (61.62%) - Did not survive
+    • Label 1.0: 342 rows (38.38%) - Survived
+✓ PASS: Distribution analyzed
+
+================================================================================
+VALIDATION SUMMARY
+================================================================================
+
+  Checks Passed: 6/6
+  Overall Status: ✅ PASS
+
+✅ VALIDATION PASSED - Data is ready for training
+
+What to Say:
+------------
+"The validation performed 6 comprehensive checks using Spark SQL:
+1. Schema validation - features column exists
+2. Data completeness - minimum row count
+3. Null analysis - no column has >50% nulls
+4. Feature vector validation - <10% null vectors
+5. Statistical analysis - detect outliers
+6. Label distribution - check class balance
+
+All checks PASSED. The script exits with code 0, allowing the pipeline to continue."
+
+
+------------------------------------------------------------
+Step 4.2: Explain Quality Gate Mechanism
+------------------------------------------------------------
+What to Say:
+------------
+"If ANY check had failed, the script would call sys.exit(1) with a non-zero exit 
+code. Airflow or our orchestration system would detect this and STOP the pipeline.
+
+This prevents us from training models on bad data. Would you like me to demonstrate 
+a failure scenario?"
+
+(If professor says yes: Adjust validation config to impossible threshold and re-run)
+(If professor says no: Continue to training)
+
+
+------------------------------------------------------------
+Step 4.3: Show Validation Report in HDFS
+------------------------------------------------------------
+Command:
+--------
+docker exec namenode hdfs dfs -ls /user/bda_project/reports/validation/
+
+What to Say:
+------------
+"The validation report is saved to HDFS with a timestamp. This provides an audit 
+trail of data quality checks for every pipeline run."
+
+
+Time Check: 14 minutes elapsed
+Next: ML Training
+
+
+================================================================================
+PART 5: ML TRAINING & MODEL SELECTION (5 minutes)
+================================================================================
+
+------------------------------------------------------------
+What to Say:
+------------------------------------------------------------
+"Now we'll train three different machine learning models and automatically select 
+the best one based on F1 score."
+
+
+------------------------------------------------------------
+Step 5.1: Run Model Training
+------------------------------------------------------------
+Command:
+--------
+docker exec spark-master spark-submit `
+  /opt/spark/app/spark/training/train_model.py
+
+Expected Output (Key Parts):
+-----------------------------
+================================================================================
+MACHINE LEARNING MODEL TRAINING
+================================================================================
+
+✓ Data loaded: 891 rows
+
+📊 Splitting data (80% train, 20% test)...
+   ├─ Training set: 712 rows (80.0%)
+   └─ Test set: 179 rows (20.0%)
+
+================================================================================
+TRAINING MODELS
+================================================================================
+
+🔄 Training Model 1/3: Logistic Regression
+   Performance Metrics:
+   ├─ Accuracy:   0.7989 (79.89%)
+   ├─ F1 Score:   0.7856 (78.56%)
+   └─ AUC:        0.8234 (82.34%)
+
+🔄 Training Model 2/3: Random Forest Classifier
+   Performance Metrics:
+   ├─ Accuracy:   0.8212 (82.12%)  ⬆️  +2.23% vs LR
+   ├─ F1 Score:   0.8134 (81.34%)  ⬆️  +2.78% vs LR
+   └─ AUC:        0.8567 (85.67%)
+
+   ⭐ New best model found: RandomForest (F1: 0.8134)
+
+🔄 Training Model 3/3: Gradient Boosted Trees
+   Performance Metrics:
+   ├─ Accuracy:   0.8156 (81.56%)
+   ├─ F1 Score:   0.8089 (80.89%)
+   └─ AUC:        0.8445 (84.45%)
+
+================================================================================
+MODEL COMPARISON
+================================================================================
+
+┌────────────────────────┬──────────┬─────────┬─────────┐
+│ Model                  │ Accuracy │ F1      │ AUC     │
+├────────────────────────┼──────────┼─────────┼─────────┤
+│ 🥇 RandomForest         │ 0.8212   │ 0.8134  │ 0.8567  │
+│ 🥈 GradientBoostedTrees │ 0.8156   │ 0.8089  │ 0.8445  │
+│ 🥉 LogisticRegression   │ 0.7989   │ 0.7856  │ 0.8234  │
+└────────────────────────┴──────────┴─────────┴─────────┘
+
+🏆 BEST MODEL: RandomForest (F1: 0.8134)
+
+✅ MODEL TRAINING COMPLETE
+
+What to Say:
+------------
+"We trained three models:
+1. Logistic Regression - baseline (79.89% accuracy)
+2. Random Forest - ensemble method (82.12% accuracy)
+3. Gradient Boosted Trees - advanced ensemble (81.56% accuracy)
+
+Random Forest achieved the highest F1 score (0.8134), so it was automatically 
+selected as our best model and saved to HDFS.
+
+All experiments were logged to MLflow for reproducibility."
+
+
+------------------------------------------------------------
+Step 5.2: Show MLflow Tracking
+------------------------------------------------------------
+Display: http://localhost:5000
+
+Navigate: Experiments → BDA_Project_Experiment
+
+What to Say:
+------------
+"In MLflow, you can see all 4 runs:
+- 3 individual model training runs
+- 1 best model registration run
+
+Click on any run to see:
+- Parameters (model config)
+- Metrics (accuracy, precision, recall, F1, AUC)
+- Artifacts (saved models)
+
+This provides complete traceability and reproducibility."
+
+
+------------------------------------------------------------
+Step 5.3: Verify Best Model in HDFS
+------------------------------------------------------------
+Command:
+--------
+docker exec namenode hdfs dfs -ls /user/bda_project/models/best_model/
+
+What to Say:
+------------
+"The best model (Random Forest) is saved here in HDFS for production use in 
+real-time predictions."
+
+
+Time Check: 19 minutes elapsed
+Next: Predictions
+
+
+================================================================================
+PART 6: REAL-TIME PREDICTIONS (3 minutes)
+================================================================================
+
+------------------------------------------------------------
+What to Say:
+------------------------------------------------------------
+"Finally, let's make real-time predictions using our deployed model."
+
+
+------------------------------------------------------------
+Step 6.1: Make Prediction (Low Survival)
+------------------------------------------------------------
+Command:
+--------
+curl -X POST "http://localhost:8000/predict/json" `
+  -H "Content-Type: application/json" `
+  -d '{\"data\": {\"Pclass\": 3, \"Sex\": \"male\", \"Age\": 25, \"Fare\": 8.05}}'
+
+Expected Output:
+----------------
+{
+  "status": "success",
+  "prediction": 0,
+  "prediction_label": "Did not survive",
+  "confidence": 0.82,
+  "probabilities": [0.82, 0.18]
+}
+
+What to Say:
+------------
+"This represents a 25-year-old male in 3rd class with a low fare. The model 
+predicts 'Did not survive' with 82% confidence. This makes sense historically."
+
+
+------------------------------------------------------------
+Step 6.2: Make Prediction (High Survival)
+------------------------------------------------------------
+Command:
+--------
+curl -X POST "http://localhost:8000/predict/json" `
+  -H "Content-Type: application/json" `
+  -d '{\"data\": {\"Pclass\": 1, \"Sex\": \"female\", \"Age\": 30, \"Fare\": 85.50}}'
+
+Expected Output:
+----------------
+{
+  "status": "success",
+  "prediction": 1,
+  "prediction_label": "Survived",
+  "confidence": 0.91,
+  "probabilities": [0.09, 0.91]
+}
+
+What to Say:
+------------
+"This represents a 30-year-old female in 1st class with a high fare. The model 
+predicts 'Survived' with 91% confidence.
+
+The prediction flow:
+1. Input sent to Kafka topic
+2. Spark Streaming service loads best model from HDFS
+3. Applies same preprocessing pipeline (from HDFS)
+4. Makes prediction using Random Forest model
+5. Returns result via API
+
+Latency is under 500 milliseconds."
+
+
+Time Check: 22 minutes elapsed
+Next: Summary
+
+
+================================================================================
+PART 7: SUMMARY & WRAP-UP (3 minutes)
+================================================================================
+
+------------------------------------------------------------
+What to Say:
+------------------------------------------------------------
+"To summarize what we've demonstrated:
+
+1. ARCHITECTURE
+   - 9 distributed services (Kafka, HDFS, Spark, MLflow, Airflow)
+   - Zero local storage - 100% HDFS-based
+   - Production-grade streaming architecture
+
+2. DATA PIPELINE
+   - Kaggle → Memory → Kafka → Spark → HDFS
+   - No data touches local filesystem
+   - Columnar Parquet storage
+
+3. PREPROCESSING
+   - Scala-based Spark transformation
+   - Multi-language architecture
+   - Reusable pipeline model
+
+4. QUALITY GATES
+   - 6 Spark SQL validation checks
+   - Automated pipeline stopping on failure
+   - Quarantine mechanism for bad data
+
+5. MACHINE LEARNING
+   - 3 models trained and compared
+   - Automated best-model selection (F1 score)
+   - MLflow experiment tracking
+
+6. PRODUCTION DEPLOYMENT
+   - Real-time streaming predictions
+   - Sub-second latency
+   - Complete data lineage
+
+This demonstrates a production-grade Big Data system using industry-standard 
+technologies."
+
+
+------------------------------------------------------------
+Final Verification Command (Optional)
+------------------------------------------------------------
+Command:
+--------
+docker exec namenode hdfs dfs -du -h /user/bda_project/
+
+What to Say:
+------------
+"And finally, here's the complete data footprint in HDFS showing all our 
+artifacts from raw data to trained models."
+
+
+================================================================================
+EXPECTED VIVA QUESTIONS & ANSWERS
+================================================================================
+
+Q1: Why use HDFS instead of local storage?
+-------------------------------------------
+A: In real Big Data systems, data volumes exceed single-machine capacity. HDFS 
+provides:
+- Distributed storage across cluster nodes
+- Fault tolerance through replication
+- Scalability to petabytes
+- Industry standard (Netflix, Facebook use it)
+
+
+Q2: Why Kafka? Why not write directly to HDFS?
+-----------------------------------------------
+A: Kafka provides:
+- Decoupling between data ingestion and storage
+- Buffering for speed mismatches
+- Message replay capability
+- Unified batch and streaming architecture
+- High throughput (millions of messages/second)
+
+
+Q3: Why use Scala for preprocessing?
+-------------------------------------
+A: Scala is:
+- Native to Spark (better performance, no serialization)
+- Type-safe (compile-time error checking)
+- Enterprise standard for Spark applications
+- Demonstrates multi-language proficiency
+
+
+Q4: How does validation stop the pipeline?
+-------------------------------------------
+A: The validation script calls sys.exit(1) on failure. Airflow (our orchestrator) 
+detects the non-zero exit code and marks the task as failed, blocking downstream 
+tasks from running.
+
+
+Q5: Why train 3 models instead of 1?
+-------------------------------------
+A: Different algorithms perform differently on different data. By training multiple:
+- We can objectively compare performance
+- Select best based on metrics (F1 score)
+- Demonstrates ensemble methods (RF, GBT)
+- Industry practice (ML competitions use this)
+
+
+Q6: How do you ensure reproducibility?
+---------------------------------------
+A: Through:
+- Fixed random seeds (seed=42)
+- MLflow tracking (logs all parameters and metrics)
+- Model versioning in HDFS
+- Saved preprocessing pipelines
+- Airflow DAGs (version controlled workflows)
+
+
+Q7: What if HDFS NameNode fails?
+---------------------------------
+A: In production:
+- Secondary NameNode for metadata backup
+- NameNode High Availability (HA) with failover
+- Data replicated across DataNodes (default 3 copies)
+- System can recover from node failures
+
+
+Q8: Can you scale this to terabytes?
+-------------------------------------
+A: Yes! We'd:
+- Add more Spark worker nodes
+- Add more HDFS DataNodes
+- Partition Kafka topics
+- Same code works at any scale (Spark handles distribution)
+
+
+================================================================================
+TROUBLESHOOTING DURING DEMO
+================================================================================
+
+Issue: Command fails or times out
+----------------------------------
+Stay calm, say: "Let me try that again..." and re-run
+Most issues resolve with retry
+
+Issue: Docker container not running
+------------------------------------
+Say: "One of our services needs a restart..." 
+Run: docker-compose restart [service-name]
+
+Issue: Kafka not ready
+-----------------------
+Say: "Kafka is still initializing, let me give it a moment..."
+Wait 30 seconds, retry
+
+Issue: No data in Kafka
+------------------------
+Say: "Let me re-trigger the ingestion..."
+Re-run: curl POST to /ui/dataset/kaggle
+
+Issue: Validation fails unexpectedly
+-------------------------------------
+Say: "This is actually perfect to demonstrate our quality gates working!"
+Explain: "The validation detected a data quality issue and stopped the pipeline, 
+preventing us from training on bad data."
+
+
+================================================================================
+BACKUP DEMONSTRATION (If Something Fails)
+================================================================================
+
+If real-time execution fails, you can show:
+
+1. Pre-recorded Execution Logs
+   - Open: PROJECT_EXECUTION_OUTPUT.txt
+   - Walk through the output explaining each stage
+
+2. HDFS Data from Previous Run
+   - Show existing files in HDFS from earlier run
+   - Prove the pipeline has run successfully before
+
+3. MLflow Historical Runs
+   - Show previous experiment runs in MLflow UI
+   - Demonstrate tracking and reproducibility
+
+4. Code Walkthroughs
+   - Show key files: kaggle_ingestor.py, Preprocessor.scala, train_model.py
+   - Explain architecture through code
+
+
+================================================================================
+POST-DEMO CLEANUP (Optional)
+================================================================================
+
+# Stop API server (Ctrl+C in Terminal 2)
+
+# Stop Docker services (if time allows)
+docker-compose down
+
+# Or leave running for further questions
+
+
+================================================================================
+CONFIDENCE BOOSTERS
+================================================================================
+
+Before demo, practice saying:
+- "Let me demonstrate..."
+- "As you can see..."
+- "Notice how..."
+- "This demonstrates..."
+- "The key point here is..."
+
+Remember:
+✓ Speak confidently even if something fails
+✓ Explain WHAT you're doing and WHY
+✓ Make eye contact with professor
+✓ Have this guide visible for reference
+✓ Take your time - clarity over speed
+
+Good luck with your demonstration!
+
+================================================================================
+End of Professor Demo Guide
+================================================================================

@@ -1,0 +1,35 @@
+{
+    "validation_config": {
+        "version": "1.0",
+        "description": "Configuration for data validation thresholds and rules",
+        "thresholds": {
+            "max_null_percentage_per_column": 50,
+            "max_feature_null_percentage": 10,
+            "min_dataset_rows": 1,
+            "max_outlier_std_multiplier": 3
+        },
+        "quarantine": {
+            "enabled": true,
+            "path": "hdfs://namenode:9000/user/bda_project/data/quarantine/",
+            "reasons": {
+                "null_features": "Feature vector is null or invalid",
+                "missing_values": "Too many missing values in row",
+                "outlier": "Statistical outlier detected"
+            }
+        },
+        "reporting": {
+            "use_timestamped_folders": true,
+            "keep_latest_copy": true,
+            "base_path": "hdfs://namenode:9000/user/bda_project/reports/validation/"
+        },
+        "validation_checks": {
+            "schema_validation": true,
+            "completeness_check": true,
+            "null_analysis": true,
+            "feature_vector_validation": true,
+            "statistical_analysis": true,
+            "distribution_analysis": true,
+            "row_level_rejection": true
+        }
+    }
+}
