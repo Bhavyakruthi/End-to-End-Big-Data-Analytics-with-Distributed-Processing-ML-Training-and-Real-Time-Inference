@@ -339,25 +339,48 @@ def configure_preprocessing(config: PreprocessingConfig):
 
 @app.post("/ui/preprocessing/trigger/{dataset}")
 def trigger_preprocessing(dataset: str, config: Optional[PreprocessingConfig] = None):
-    """Trigger the ACTUAL Scala Spark Preprocessing job"""
+    """Trigger the ACTUAL Scala Spark Preprocessing job with user configuration"""
     label_col = config.target_column if config and config.target_column else "label"
     
-    cmd = [
-        "docker", "exec", "spark-master", 
-        "/opt/spark/bin/spark-submit", 
-        "--class", "Preprocessor", 
-        "--master", "spark://spark-master:7077",
-        "/opt/spark/app/spark/preprocessing/target/scala-2.12/bdapreprocessing_2.12-1.0.jar",
-        label_col
-    ]
-    
     try:
+        # Save configuration to HDFS if provided
+        config_path = "/user/bda_project/config/preprocessing_config"
+        if config:
+            config_json = json.dumps({
+                "missing_values": config.missing_values,
+                "encoding": config.encoding,
+                "scaling": config.scaling,
+                "target_column": label_col
+            })
+            
+            # Write config to HDFS using helper script
+            write_cmd = [
+                "docker", "exec", "spark-master",
+                "/opt/spark/bin/spark-submit",
+                "/opt/spark/app/spark/utils/write_config.py",
+                config_json,
+                f"hdfs://namenode:9000{config_path}"
+            ]
+            subprocess.run(write_cmd, check=True, capture_output=True)
+        
+        # Trigger preprocessing job with config path
+        cmd = [
+            "docker", "exec", "spark-master", 
+            "/opt/spark/bin/spark-submit", 
+            "--class", "Preprocessor", 
+            "--master", "spark://spark-master:7077",
+            "/opt/spark/app/spark/preprocessing/target/scala-2.12/bdapreprocessing_2.12-1.0.jar",
+            label_col,
+            config_path  # Pass config path as second argument
+        ]
+        
         # Run asynchronously
         subprocess.Popen(cmd)
         return {
             "success": True, 
             "job_id": f"spark_scala_{datetime.now().strftime('%H%M%S')}",
-            "status": "Triggered on Cluster"
+            "status": "Triggered on Cluster",
+            "config_saved": config is not None
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

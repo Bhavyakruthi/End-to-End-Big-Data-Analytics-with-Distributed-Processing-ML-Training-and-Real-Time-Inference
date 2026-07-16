@@ -36,6 +36,15 @@ def train_models():
         print(f"✗ Error loading data: {e}")
         spark.stop()
         sys.exit(1)
+
+    # ── DEMO PAUSE 1/3 ── Data loaded, DAG visible at http://localhost:4040
+    import time
+    print("\n" + "="*60)
+    print("⏸  DEMO PAUSE 1/3 — Data Loaded")
+    print("   Open http://localhost:4040/jobs/ to see the READ job DAG")
+    print("   Resuming in 40 seconds...")
+    print("="*60)
+    time.sleep(40)
     
     # Verify required columns
     if 'features' not in df.columns or 'label' not in df.columns:
@@ -74,6 +83,14 @@ def train_models():
     train, test = df.randomSplit([0.8, 0.2], seed=42)
     print(f"  Train: {train.count()} rows")
     print(f"  Test: {test.count()} rows")
+
+    # ── DEMO PAUSE 2/3 ── Split done, show DAG for split stage
+    print("\n" + "="*60)
+    print("⏸  DEMO PAUSE 2/3 — Data Split Complete")
+    print("   Open http://localhost:4040/stages/ to see the split DAG")
+    print("   Resuming in 40 seconds...")
+    print("="*60)
+    time.sleep(40)
     
     # Initialize Models
     lr = LogisticRegression(labelCol="label", featuresCol="features", maxIter=10)
@@ -186,7 +203,15 @@ def train_models():
                     print(f"  ⭐ New best model found: {name} (F1: {f1:.4f})")
                 
                 print(f"  ✓ {name} evaluation complete")
-                
+
+                # ── DEMO PAUSE — After each model, show DAG
+                print("\n" + "-"*60)
+                print(f"⏸  DEMO PAUSE — {name} trained")
+                print("   Open http://localhost:4040/jobs/ to see this model's DAG")
+                print("   Resuming in 40 seconds...")
+                print("-"*60)
+                time.sleep(40)
+
             except Exception as e:
                 print(f"  ✗ Error training {name}: {e}")
                 import traceback
@@ -278,6 +303,16 @@ def train_models():
     print("\n" + "="*80)
     print("✅ MODEL TRAINING COMPLETE")
     print("="*80)
+
+    # Keep Spark UI alive for 2 minutes to allow screenshots of DAG at http://localhost:4040
+    import time
+    print("\n⏸  Spark UI is live at http://localhost:4040")
+    print("   Take your screenshots now! Closing in 120 seconds...")
+    for remaining in range(120, 0, -10):
+        print(f"   Closing in {remaining} seconds...")
+        time.sleep(10)
+    print("   Shutting down Spark session now.")
+
     spark.stop()
     sys.exit(0)
 

@@ -1,6 +1,6 @@
 import org.apache.spark.sql.SparkSession
 import org.apache.spark.sql.functions._
-import org.apache.spark.ml.feature.{Imputer, StringIndexer, OneHotEncoder, VectorAssembler, StandardScaler}
+import org.apache.spark.ml.feature.{Imputer, StringIndexer, OneHotEncoder, VectorAssembler, StandardScaler, MinMaxScaler}
 import org.apache.spark.ml.Pipeline
 
 object Preprocessor {
@@ -13,13 +13,39 @@ object Preprocessor {
 
     // 1. Configuration
     val labelColName = if (args.length > 0) args(0) else "label"
+    val configPath = if (args.length > 1) args(1) else ""
     val rawPath = "hdfs://namenode:9000/user/bda_project/data/raw/csv/"
+    
+    // Read configuration from HDFS if provided
+    val config = if (configPath.nonEmpty) {
+      try {
+        val configRDD = spark.sparkContext.textFile(s"hdfs://namenode:9000$configPath")
+        val configJson = configRDD.collect().mkString("")
+        import scala.util.parsing.json._
+        JSON.parseFull(configJson).get.asInstanceOf[Map[String, String]]
+      } catch {
+        case e: Exception => 
+          println(s"⚠ Warning: Could not read config from $configPath, using defaults: ${e.getMessage}")
+          Map[String, String]()
+      }
+    } else {
+      Map[String, String]()
+    }
+    
+    // Extract configuration values with defaults
+    val imputeStrategy = config.getOrElse("missing_values", "mean")
+    val encodingMethod = config.getOrElse("encoding", "OneHotEncoder")
+    val scalingMethod = config.getOrElse("scaling", "StandardScaler")
     
     println(s"🚀 Starting Generalized Preprocessing...")
     println(s"🎯 Target Label Column: $labelColName")
+    println(s"📊 Configuration:")
+    println(s"   - Imputation: $imputeStrategy")
+    println(s"   - Encoding: $encodingMethod")
+    println(s"   - Scaling: $scalingMethod")
 
     // 2. Read Raw Data (Supporting both legacy CSV-in-Parquet and new Structured Parquet)
-    println(s"📂 Reading raw data from: $rawPath")
+    println(s"Reading raw data from: $rawPath")
     
     // Try multiple patterns to handle subdirectories
     val patterns = Seq(
@@ -34,7 +60,7 @@ object Preprocessor {
       try {
         rawDF = spark.read.parquet(p)
         if (!rawDF.isEmpty) {
-          println(s"✅ Successfully loaded data from pattern: $p")
+          println(s" Successfully loaded data from pattern: $p")
           loadSuccess = true
         }
       } catch {
@@ -43,19 +69,19 @@ object Preprocessor {
     }
 
     if (!loadSuccess) {
-      throw new Exception(s"❌ Path not found or no Parquet files exist in: $rawPath")
+      throw new Exception(s" Path not found or no Parquet files exist in: $rawPath")
     }
 
     // 3. Handle Data Format (Structured vs Raw String)
     val df_raw = if (rawDF.columns.contains("data") && rawDF.columns.length == 1) {
-      println("📝 Detected 'Raw String' format (legacy). Parsing CSV content...")
+      println(" Detected 'Raw String' format (legacy). Parsing CSV content...")
       val dataContent = rawDF.select("data").as[String]
       spark.read
         .option("header", "true")
         .option("inferSchema", "true")
         .csv(dataContent)
     } else {
-      println("📊 Detected 'Structured' format (new). Using columns directly.")
+      println(" Detected 'Structured' format (new). Using columns directly.")
       rawDF
     }
 
@@ -75,7 +101,7 @@ object Preprocessor {
     // Rename target to 'label' and drop nulls in target
     val df = df_raw.withColumnRenamed(actualLabelCol, "label").na.drop(Seq("label"))
     
-    println("✅ Inferred Schema:")
+    println(" Inferred Schema:")
     df.printSchema()
     df.show(5)
 
@@ -92,40 +118,59 @@ object Preprocessor {
       f.dataType.typeName == "string" && !excludedCols.contains(f.name)
     ).map(_.name)
 
-    println(s"📊 Detected Numeric Features: ${numericCols.mkString(", ")}")
-    println(s"📊 Detected Categorical Features: ${categoricalCols.mkString(", ")}")
+    println(s" Detected Numeric Features: ${numericCols.mkString(", ")}")
+    println(s" Detected Categorical Features: ${categoricalCols.mkString(", ")}")
+
+    // ── DEMO PAUSE 1/2 ── Schema analysed, DAG visible at http://localhost:4040
+    println("\n" + "="*60)
+    println("DEMO PAUSE 1/2 -- Schema & Features Detected")
+    println("Open http://localhost:4040/jobs/ to see the READ job DAG")
+    println("Resuming in 40 seconds...")
+    println("="*60)
+    Thread.sleep(40000)
 
     // 5. Pipeline Stages
     var stages = Array[org.apache.spark.ml.PipelineStage]()
 
-    // Missing Values (Linear Imputation for Numeric)
+    // Missing Values (Imputation for Numeric) - Use user-selected strategy
     if (numericCols.nonEmpty) {
       val imputer = new Imputer()
         .setInputCols(numericCols)
         .setOutputCols(numericCols.map(c => s"${c}_imputed"))
-        .setStrategy("mean")
+        .setStrategy(imputeStrategy) // User-configurable: mean, median, or mode
       stages = stages :+ imputer
     }
 
-    // Encoding (StringIndexer + OHE for Categorical)
+    // Encoding (User-configurable: OneHotEncoder or LabelEncoder)
+    var categoricalInputCols = Array[String]()
+    
     if (categoricalCols.nonEmpty) {
+      // Always apply StringIndexer first
       val indexers = categoricalCols.map { colName =>
         new StringIndexer()
           .setInputCol(colName)
           .setOutputCol(s"${colName}_index")
           .setHandleInvalid("keep")
       }
+      stages = stages ++ indexers
       
-      val encoders = categoricalCols.map { colName =>
-        new OneHotEncoder()
-          .setInputCol(s"${colName}_index")
-          .setOutputCol(s"${colName}_vec")
+      // Apply OneHotEncoder only if user selected it
+      if (encodingMethod == "OneHotEncoder") {
+        val encoders = categoricalCols.map { colName =>
+          new OneHotEncoder()
+            .setInputCol(s"${colName}_index")
+            .setOutputCol(s"${colName}_vec")
+        }
+        stages = stages ++ encoders
+        categoricalInputCols = categoricalCols.map(c => s"${c}_vec")
+      } else {
+        // LabelEncoder: Use indexed columns directly
+        categoricalInputCols = categoricalCols.map(c => s"${c}_index")
       }
-      stages = stages ++ indexers ++ encoders
     }
 
-    // Vector Assembler
-    val inputCols = numericCols.map(c => s"${c}_imputed") ++ categoricalCols.map(c => s"${c}_vec")
+    // Vector Assembler - Use appropriate categorical columns based on encoding method
+    val inputCols = numericCols.map(c => s"${c}_imputed") ++ categoricalInputCols
     
     if (inputCols.nonEmpty) {
       val assembler = new VectorAssembler()
@@ -133,12 +178,26 @@ object Preprocessor {
         .setOutputCol("features_unscaled")
       stages = stages :+ assembler
       
-      // Scaling
-      val scaler = new StandardScaler()
-        .setInputCol("features_unscaled")
-        .setOutputCol("features")
-        .setWithStd(true)
-        .setWithMean(false)
+      // Scaling - Use user-selected method
+      val scaler = scalingMethod match {
+        case "StandardScaler" =>
+          new StandardScaler()
+            .setInputCol("features_unscaled")
+            .setOutputCol("features")
+            .setWithStd(true)
+            .setWithMean(false)
+        case "MinMaxScaler" =>
+          new MinMaxScaler()
+            .setInputCol("features_unscaled")
+            .setOutputCol("features")
+        case _ =>
+          // Default to StandardScaler
+          new StandardScaler()
+            .setInputCol("features_unscaled")
+            .setOutputCol("features")
+            .setWithStd(true)
+            .setWithMean(false)
+      }
       stages = stages :+ scaler
     }
 
@@ -155,12 +214,28 @@ object Preprocessor {
       val pipelineModelPath = "hdfs://namenode:9000/user/bda_project/models/preprocessing_pipeline"
       model.write.overwrite().save(pipelineModelPath)
       
-      println(s"✅ Preprocessing complete. Models and data saved to HDFS.")
+      println(s"Preprocessing complete. Models and data saved to HDFS.")
+
+      // ── DEMO PAUSE 2/2 ── Pipeline done, show WRITE DAG
+      println("\n" + "="*60)
+      println("DEMO PAUSE 2/2 -- Pipeline Complete, Data Written to HDFS")
+      println("Open http://localhost:4040/stages/ to see the WRITE job DAG")
+      println("Resuming in 40 seconds...")
+      println("="*60)
+      Thread.sleep(40000)
     } else {
-      println("❌ Error: No features detected to process.")
+      println("Error: No features detected to process.")
     }
 
-    spark.stop()
+    // Keep Spark UI alive for 2 minutes to allow screenshots of DAG at http://localhost:4040
+    println("\n⏸  Spark UI is live at http://localhost:4040")
+    println("   Take your screenshots now! Closing in 120 seconds...")
+    for (remaining <- 120 to 10 by -10) {
+      println(s"   Closing in $remaining seconds...")
+      Thread.sleep(10000)
+    }
+    println("   Shutting down Spark session now.")
+
     spark.stop()
   }
 }

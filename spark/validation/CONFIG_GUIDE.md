@@ -17,6 +17,7 @@ spark/validation/validation_config.json
 #### 1. Thresholds
 Controls when validation checks fail or warn:
 
+
 ```json
 "thresholds": {
   "max_null_percentage_per_column": 50,

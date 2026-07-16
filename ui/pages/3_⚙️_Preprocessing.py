@@ -4,7 +4,7 @@ import time
 
 st.set_page_config(page_title="Preprocessing", page_icon="⚙️", layout="wide")
 
-st.title("⚙️ Distributed Preprocessing")
+st.title(" Distributed Preprocessing")
 st.markdown("Configure and trigger the Scala Spark pipeline for data transformation.")
 
 # Dataset selection
@@ -15,7 +15,7 @@ if not datasets:
 
 selected_dataset = st.selectbox("Select Dataset to Preprocess", [d["name"] for d in datasets])
 
-st.markdown("### 🛠️ Pipeline Configuration")
+st.markdown("###  Pipeline Configuration")
 col1, col2 = st.columns(2)
 
 with col1:
@@ -26,7 +26,7 @@ with col2:
     encoding_strategy = st.selectbox("Categorical Encoding", ["OneHotEncoder", "LabelEncoder"])
     target_col = st.text_input("Target Column (Optional)", value="label", help="Column to predict. If not found, pipeline will try to infer.")
 
-if st.button("🚀 Trigger Preprocessing Pipeline"):
+if st.button("Trigger Preprocessing Pipeline"):
     with st.status("Initializing Spark Job (Scala)...", expanded=True) as status:
         # Submit config
         config_data = {
@@ -50,11 +50,11 @@ if st.button("🚀 Trigger Preprocessing Pipeline"):
                 time.sleep(0.05)
                 progress_bar.progress(i + 1)
             
-            status.update(label="✅ Preprocessing Complete!", state="complete", expanded=False)
+            status.update(label="Preprocessing Complete!", state="complete", expanded=False)
             st.success(f"Dataset `{selected_dataset}` has been preprocessed and saved to HDFS.")
             st.balloons()
         else:
-            status.update(label="❌ Trigger Failed", state="error")
+            status.update(label="Trigger Failed", state="error")
             st.error(f"Error: {res.get('error', 'Unknown error')}")
 
 st.markdown("---")

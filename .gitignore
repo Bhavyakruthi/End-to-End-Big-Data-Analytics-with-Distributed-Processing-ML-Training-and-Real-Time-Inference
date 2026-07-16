@@ -54,3 +54,4 @@ logs/
 *.log
 test_output.txt
 PROJECT_EXECUTION_OUTPUT.txt
+.scala-build/

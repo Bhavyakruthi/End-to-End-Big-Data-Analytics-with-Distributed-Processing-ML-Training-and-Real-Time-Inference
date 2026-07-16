@@ -25,7 +25,7 @@ KAGGLE_KEY = os.getenv("KAGGLE_KEY", "")
 
 # UI Settings
 PAGE_TITLE = "ML Ops - Big Data Analytics"
-PAGE_ICON = "🚀"
+PAGE_ICON = ""
 LAYOUT = "wide"
 
 # Data paths
